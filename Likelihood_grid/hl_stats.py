@@ -135,7 +135,7 @@ def compute_hdi(posterior, grid, cred_mass=0.95):
 # Offset computation
 # ---------------------------------------------------------------------------
 
-def compute_lollipop_like_offset(ell, varcl, clref, clfg, fsky=1.0, nlb=1, n_iter=1):
+def compute_lollipop_like_offset(ell, varcl, clref, fsky=1.0, n_iter=1):
     """
     Lollipop offset (Tristram et al. 2112.07961 / planck-npipe/lollipop).
 
@@ -144,25 +144,23 @@ def compute_lollipop_like_offset(ell, varcl, clref, clfg, fsky=1.0, nlb=1, n_ite
     ell   : (N_ell,)             effective multipoles
     varcl : (N_pairs, N_ell)     empirical variance of Cl
     clref : (N_pairs, N_ell)     reference (fiducial) spectrum
-    clfg  : (N_pairs, N_ell)     reference (fiducial) foreground spectrum (without lensing)
     fsky  : float
-    nlb   : float
     n_iter: int                  number of self-consistency iterations
 
     Returns
     -------
     offset : (N_pairs, N_ell)
     """
-    Nl = np.sqrt(np.abs(varcl - (2.0 / (2.0 * ell + 1) * (clref ** 2 - clfg ** 2)) / fsky / nlb))
+    Nl = np.sqrt(np.abs(varcl - (2.0 / (2.0 * ell + 1) * clref ** 2) / fsky))
     for _ in range(n_iter):
         Nl = np.sqrt(
-            np.abs(varcl - 2.0 / (2.0 * ell + 1) / fsky / nlb
-                   * ((clref ** 2 - clfg ** 2) + 2.0 * Nl * clref))
+            np.abs(varcl - 2.0 / (2.0 * ell + 1) / fsky
+                   * (clref ** 2 + 2.0 * Nl * clref))
         )
-    return Nl * np.sqrt((2.0 * ell + 1) * nlb / 2.0)
+    return Nl * np.sqrt((2.0 * ell + 1) / 2.0)
 
 
-def compute_lollipop_offset(cldata, clfidu, clfg, ell, fsky, nlb, n_iter):
+def compute_lollipop_offset(cldata, clfidu, ell, fsky, n_iter):
     """
     Compute the lollipop offset from the empirical variance of the test data.
 
@@ -179,7 +177,7 @@ def compute_lollipop_offset(cldata, clfidu, clfg, ell, fsky, nlb, n_iter):
     cloff_lol : (N_pairs, N_ell)
     """
     varcl = cldata.var(axis=0)   # (N_pairs, N_ell)
-    return compute_lollipop_like_offset(ell, varcl, clfidu, clfg, fsky, nlb, n_iter)
+    return compute_lollipop_like_offset(ell, varcl, clfidu, fsky, n_iter)
 
 
 def compute_mc_offset(cldata_all):
@@ -202,7 +200,7 @@ def compute_mc_offset(cldata_all):
         for e in range(n_ell):
             spec = cldata_all[:, k, e]
             neg  = np.abs(spec[spec < 0])
-            cloff_mc[k, e] = np.quantile(neg, 0.99) if len(neg) > 0 else 0
+            cloff_mc[k, e] = np.quantile(neg, 0.99) if len(neg) > 0 else 0.0
     return cloff_mc
 
 
@@ -516,7 +514,7 @@ def run_hl_chi2(pkl_path):
         cloff = np.zeros((data["N_pairs_HM1"], data["N_ell"]))
     elif offset_type == "lollipop":
         cloff = compute_lollipop_offset(
-            data["cldata"], data["fiducial"], data["fg"]-data["lens"], data["ell"], _fsky, data["nlb"], _n_iter
+            data["cldata"], data["fiducial"], data["ell"], _fsky, _n_iter
         )
     elif offset_type == "mc":
         cloff = compute_mc_offset(data["DLcross_all"])
