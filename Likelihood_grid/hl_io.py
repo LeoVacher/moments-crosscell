@@ -136,6 +136,7 @@ def load_inputs(config):
     DLcross_raw = np.asarray(_d["DLcross"])
     DLnoise_raw = np.asarray(_d["DLnoise"])
     fg_raw      = np.asarray(_d["foreground"])
+    lens_raw    = np.asarray(_d["lensing"])
     cov_raw     = np.asarray(_d["covariance"])
     grid_raw    = np.asarray(_d["tensor_grid"])
 
@@ -158,6 +159,7 @@ def load_inputs(config):
     print(f"  DLcross : {DLcross_raw.shape}  → (N_sims, N_pairs, N_ell)")
     print(f"  DLnoise : {DLnoise_raw.shape}")
     print(f"  fg      : {fg_raw.shape}        → (N_pairs, N_ell)")
+    print(f"  lens    : {lens_raw.shape}        → (N_ell,)")
     print(f"  cov     : {cov_raw.shape}  → (N_ell*N_pairs, N_ell*N_pairs)")
     print(f"  grid    : {grid_raw.shape}      → (N_r, N_ell)", flush=True)
 
@@ -191,7 +193,7 @@ def load_inputs(config):
     print(f"  [OK] all shapes consistent — {_n_ell_from_cov} ell bins, {n_pairs_hm1} pairs", flush=True)
 
     raw = {"DLcross_raw": DLcross_raw, "DLnoise_raw": DLnoise_raw,
-           "fg_raw": fg_raw, "cov_raw": cov_raw, "grid_raw": grid_raw,
+           "fg_raw": fg_raw, "lens_raw": lens_raw, "cov_raw": cov_raw, "grid_raw": grid_raw,
            "n_ell_file": DLcross_raw.shape[2], "n_sims": DLcross_raw.shape[0],
            "n_hm1": n_hm1, "n_pairs_hm1": n_pairs_hm1}
     return raw
@@ -229,7 +231,8 @@ def prepare_data(raw, config):
 
     _bc = config["binning"]
     _lmax   = 2 * _bc["nside"] - 1
-    _nmtbin = nmt.NmtBin.from_lmax_linear(lmax=_lmax, nlb=_bc["nlb"], is_Dell=_bc["is_Dell"])
+    nlb    = _bc["nlb"]
+    _nmtbin = nmt.NmtBin.from_lmax_linear(lmax=_lmax, nlb=nlb, is_Dell=_bc["is_Dell"])
     ell_all = _nmtbin.get_effective_ells()
 
     ell_bins_keep = _bc.get("ell_bins_keep", None)
@@ -254,6 +257,7 @@ def prepare_data(raw, config):
         noise_mean = noise_raw[:, ell_keep]                  # (253, n_ell)
 
     fg   = raw["fg_raw"][:, ell_keep]                       # (253, n_ell)
+    lens = raw["lens_raw"][ell_keep]                        # (n_ell,)
     grid = raw["grid_raw"][:n_r, ell_keep]                  # (N_r, n_ell)
 
     # ---- AUTO noise positivity check ----
@@ -358,6 +362,7 @@ def prepare_data(raw, config):
         "N_pairs_HM1":       n_pairs_hm1,
         "N_pairs_used":      n_pairs_used,
         "N_ell":             n_ell,
+        "nlb":               nlb,
         "N_r":               n_r,
         "N_data":            n_data,
         "N_sims":            raw["n_sims"],
@@ -371,6 +376,7 @@ def prepare_data(raw, config):
         "cldata":            cldata,               # (n_data, 253, n_ell)
         "noise_mean":        noise_mean,           # (253, n_ell)
         "fg":                fg,                   # (253, n_ell)
+        "lens":              lens,                 # (n_ell,)
         "grid":              grid,                 # (N_r, n_ell)
         "fiducial":          fiducial,             # (253, n_ell)
         "full_model":        full_model,           # (N_r, 253, n_ell)
