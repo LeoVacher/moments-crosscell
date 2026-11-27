@@ -582,8 +582,8 @@ class gauss_like:
                 results['gamma_w1bsw1bs'] = self.gamma_w1bsw1bs
                 results['gamma_w1tw1bs'] = self.gamma_w1tw1bs
                 results['gamma_w1bw1bs'] = self.gamma_w1bw1bs
-
-        if self.Dl_lens is not None:
+        
+        if 'cmb' in results and self.Dl_lens is not None and self.Dl_tens is not None:
             total_cmb = results['cmb'].T
             cov_cmb = np.cov(results['cmb'])
             N_inv_cmb = np.linalg.inv(cov_cmb)
@@ -609,7 +609,7 @@ class gauss_like:
             samp_nomarg[:, 1] = 100
     
             results['r'] = samp_nomarg[:, 0]
-
+        
         return results
 
     def run(self, data, n_iter=3, adaptative=True, progressive=False, pl_moms=False, HVTWD=False, PCA=False, Azzoni=False, OMP=False, GS=False):
@@ -868,6 +868,7 @@ class gauss_like:
                             #'w2bw2b', 'w2tw2t', 'w2bw2t', 'w2bsw2bs']
                             bonus]
                             #]
+                to_append = []
                 
                 if not adaptative:
                     to_append = []
@@ -884,119 +885,63 @@ class gauss_like:
         
         if adaptative:
             print('Run adaptative fits...')
-            """
-            dust_keys = ['Aw1b', 'Aw1t', 'w1bw1b', 'w1tw1t', 'w1bw1t', 'Asw1b', 'Asw1t']
-            sync_keys = ['Asw1bs', 'w1bsw1bs', 'Aw1bs', 'w1bw1bs', 'w1tw1bs']
-
-            for i in range(self.Nbins):
-                if all(np.mean(results[k][i]) / np.std(results[k][i]) < 0.05 for k in sync_keys):
-                    for k in sync_keys:
-                        self.components[i].remove(k)
-                        self.Ncomps -= 1
-                        
-                    if all(np.mean(results[k][i]) / np.std(results[k][i]) < 0.05 for k in dust_keys):
-                        for k in dust_keys:
-                            self.components[i].remove(k)
-                            self.Ncomps -= 1
-            
-            #keys = ['Aw1b', 'Aw1t', 'w1bw1b', 'w1tw1t', 'w1bw1t', 'Asw1bs', 'w1bsw1bs', 'Asw1b', 'Asw1t', 'Aw1bs', 'w1bw1bs', 'w1tw1bs']
-            keys = ['Aw1b', 'Aw1t', 'Asw1bs', 'w1bw1b', 'Asw1t', 'w2bw2b']
-            for i in range(self.Nbins):
-                for k in keys:
-                    if np.mean(results[k][i]) / np.std(results[k][i]) < 0.01:
-                        self.components[i].remove(k)
-                        self.Ncomps -= 1
-            """
-            """
-            o1d_keys = ['Aw1b', 'Aw1t']
-            o2d_keys = ['w1bw1b', 'w1tw1t', 'w1bw1t']
-            o1s_keys = ['Asw1bs']
-            o2s_keys = ['w1bsw1bs']
-            o1ds_keys1 = ['Asw1b', 'Asw1t']
-            o1ds_keys2 = ['Aw1bs']
-            o2ds_keys = ['w1bw1bs', 'w1tw1bs']
-            
-            ob = ['Aw1b', 'Asw1b', 'w1bw1b']
-            ot = ['Aw1t', 'Asw1t', 'w1tw1t']
-            os = ['Asw1bs', 'Aw1bs', 'w1bsw1bs']
-            obt = ['w1bw1t']
-            obs = ['w1bw1bs']
-            ots = ['w1tw1bs']
-
-            o1b = ['Aw1b', 'Asw1b']
-            o2b= ['w1bw1b']
-            o1t = ['Aw1t', 'Asw1t']
-            o2t = ['w1tw1t']
-            o1s = ['Asw1bs', 'Aw1bs']
-            o2s = ['w1bsw1bs']
-            o2bt = ['w1bw1t']
-            o2bs = ['w1bw1bs']
-            o2ts = ['w1tw1bs']
-            """
             N = len(data)
-            
-            for i in range(self.Nbins):
-                """
-                if np.all(np.array([np.abs(np.mean(results[k]i]) / np.std(results[k][i])) for k in ['Aw1b', 'Aw1t']]) < 2 / np.sqrt(N)):
-                    self.components[i].remove('Aw1b')
-                    self.components[i].remove('Aw1t')
-                    self.Ncomps -= 2
-                    
-                if np.abs(np.mean(results['Asw1bs'][i]) / np.std(results['Asw1bs'][i])) < 2 / np.sqrt(N):
-                    self.components[i].remove('Asw1bs')
-                    self.Ncomps -= 1
-                """
-                """
-                if np.any(np.array([np.abs(np.mean(results[k][i]) / np.std(results[k][i])) for k in ['w1tw1t', 'w1bw1t']]) < 2 / np.sqrt(N)):
-                    if np.abs(np.mean(results['w1tw1t'][i]) / np.std(results['w1tw1t'][i])) < np.abs(np.mean(results['w1bw1t'][i]) / np.std(results['w1bw1t'][i])):
-                        self.components[i].remove('w1tw1t')
-                    else:
-                        self.components[i].remove('w1bw1t')
-                            
-                    self.Ncomps -= 1
-                """
+
+            results_start = results
+            comps_start = [self.components[i].copy() for i in range(len(self.components))]
+            Ncomps_start = self.Ncomps
+
+            thresholds = np.arange(0.01, 0.21, 0.01)
+            upper_r = np.ones(len(thresholds)) * (np.mean(results['r']) + np.std(results['r']))
+            results_best = results
+
+            for idx in trange(len(thresholds)):
+                thresh = thresholds[idx]
+
+                results = results_start
+                self.components = [comps_start[i].copy() for i in range(len(comps_start))]
+                self.Ncomps = Ncomps_start
                 
-                for k in np.array(self.components[i]):
-                    #if k not in ['A', 'As', 'Asd', 'Aw1b', 'Aw1t', 'Asw1bs', 'w1bw1b', 'cmb']:
-                    if k not in ['A', 'As', 'Asd', 'w1bw1b', 'w1tw1t', 'cmb']:
-                        if np.abs(np.mean(results[k][i]) / np.std(results[k][i])) < 2 / np.sqrt(N):
-                            self.components[i].remove(k)
-                            self.Ncomps -= 1
+                for i in range(self.Nbins):                
+                    for k in np.array(self.components[i]):
+                        if k not in ['A', 'As', 'Asd', 'w1bw1b', 'w1tw1t', 'cmb']:
+                            if np.abs(np.mean(results[k][i]) / np.std(results[k][i])) < thresh:
+                                self.components[i].remove(k)
+                                self.Ncomps -= 1
+        
+                self.A = self.compute_mixing_matrix()
+                self.W = self.compute_weight_matrix()
+        
+                results = self.maximize(data)
+                
+                for i in range(self.Nbins):
+                    if 'w1tw1t' in self.components[i] and np.abs(np.mean(results['w1tw1t'][i]) / np.std(results['w1tw1t'][i])) < thresh:
+                        self.components[i].remove('w1tw1t')
+                        self.Ncomps -= 1
     
-            self.A = self.compute_mixing_matrix()
-            self.W = self.compute_weight_matrix()
+                self.A = self.compute_mixing_matrix()
+                self.W = self.compute_weight_matrix()
+        
+                results = self.maximize(data)
     
-            results = self.maximize(data)
+                for i in range(self.Nbins):
+                    if 'w1bw1b' in self.components[i] and np.abs(np.mean(results['w1bw1b'][i]) / np.std(results['w1bw1b'][i])) < thresh:
+                        self.components[i].remove('w1bw1b')
+                        self.Ncomps -= 1
+                
+                self.A = self.compute_mixing_matrix()
+                self.W = self.compute_weight_matrix()
+        
+                results = self.maximize(data)
+                upper_r[idx] = np.mean(results['r']) + np.std(results['r'])
+                
+                if upper_r[idx] == min(upper_r):
+                    results_best = results
+
+            thresh = thresholds[np.argmin(upper_r)]
+            print(f'Best constraint obtained for threshold = {thresh}')
             
-            """
-            for i in range(self.Nbins):
-                if np.mean(results['w1tw1t'][i]) == 0 and np.abs(np.mean(results['w1bw1t'][i]) / np.std(results['w1bw1t'][i])) < 2 / np.sqrt(N):
-                    self.components[i].remove('w1bw1t')
-                    self.Ncomps -= 1
-
-                elif np.mean(results['w1bw1t'][i]) == 0 and np.abs(np.mean(results['w1tw1t'][i]) / np.std(results['w1tw1t'][i])) < 2 / np.sqrt(N):
-                    self.components[i].remove('w1tw1t')
-                    self.Ncomps -= 1
-            """
-            for i in range(self.Nbins):
-                if 'w1tw1t' in self.components[i] and np.abs(np.mean(results['w1tw1t'][i]) / np.std(results['w1tw1t'][i])) < 2 / np.sqrt(N):
-                    self.components[i].remove('w1tw1t')
-                    self.Ncomps -= 1
-
-            self.A = self.compute_mixing_matrix()
-            self.W = self.compute_weight_matrix()
-    
-            results = self.maximize(data)
-
-            for i in range(self.Nbins):
-                if 'w1bw1b' in self.components[i] and np.abs(np.mean(results['w1bw1b'][i]) / np.std(results['w1bw1b'][i])) < 2 / np.sqrt(N):
-                    self.components[i].remove('w1bw1b')
-                    self.Ncomps -= 1
-            
-            self.A = self.compute_mixing_matrix()
-            self.W = self.compute_weight_matrix()
-    
-            results = self.maximize(data)
+            results = results_best
 
         if progressive:
             #peak_ini = np.mean(results['r'])

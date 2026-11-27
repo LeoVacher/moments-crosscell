@@ -13,15 +13,15 @@ nside = 64 # HEALPix nside
 N = 500  # Number of sims
 lmax = nside*3-1 # Maximum multipole
 masking_strat = '' # Masking strategy. Should be '', 'intersection' or 'union'
-scale = 10 # Apodization scale in degrees
+scale = '5_gauss' # Apodization scale in degrees
 Nlbin = 10 # Binning scheme of the Cls
 lbin = 35 # If not None, bin only multipoles > lbin
-fsky = '0.5_402_high' # Fraction of sky for the raw mask
+fsky = '0.5_P_402_0deg_high' # Fraction of sky for the raw mask
 complexity = 'high' # Sky complexity. Should be 'baseline', 'medium' or 'high'
 load = False # Load previous sims 
 path = '/pscratch/sd/s/svinzl/B_modes_project/' # Path for saving power spectra. Use './' for local and '/pscratch/sd/s/svinzl/B_modes_project/' for shared directory
 output = 'noise_residuals' # Compute the power spectra of total output maps or of noise residuals. Should be 'output_total' or 'noise_residuals'
-v1 = True # Whether to use gnilc_maps_v1 or gnilc_maps.
+version = 2 # Version of the GNILC maps to use, from 0 to 2
 FM_only = True
 kw = ''
 
@@ -33,8 +33,8 @@ if output == 'output_total':
 elif output == 'noise_residuals':
     prefix = 'DLgnilc_n'
 
-if v1:
-    kwv = '_v1'
+if version != 0:
+    kwv = f'_v{version}'
 else:
     N = min(N, 10)
     kwv = ''

@@ -16,14 +16,15 @@ import covlib as cvl
 
 # Inputs
 
+r_input = 0.005
 nside = 64
 lmax = 2*nside-1
-fsky = '0.5_P_402_10deg_high'
-scale = 10
+fsky = '0.5_P_402_0deg_baseline'
+scale = '5_gauss'
 Nlbin = 10
 lbin = 35
-dusttype = 'h'
-synctype = 'h'
+dusttype = 0
+synctype = 0
 Pathload = '/pscratch/sd/s/svinzl/B_modes_project/'
 N = 500
 cov_type = 'Nmt-fg'
@@ -34,7 +35,7 @@ synctype_cov = synctype
 gaussbeam = True
 bandpass = True
 Ngrid = 50
-cmb_e2e = True
+cmb_e2e = False
 n_iter = 3
 adaptative = True
 progressive = False
@@ -44,13 +45,13 @@ PCA = False
 Azzoni = False
 global_r = False
 gnilc = False
-kwv = '_v1' # should be '' or '_v1'
+kwv = '_v1' # should be '', '_v1' or '_v2'
 betabar = 1.48
 tempbar = 19.6
 betasbar = -3.1
 nu0d = 402
 nu0s = 40
-FM_only = True
+FM_only = False
 HM_only = False
 unbin = False
 kwf = ''
@@ -128,8 +129,12 @@ if lbin is None:
     data = np.load(Pathload+'/power_spectra/DLcross_nside%s_fsky%s_scale%s_Nlbin%s_d%ss%sc' % (nside, fsky, scale, Nlbin, dusttype, synctype)+kws+kwf+'.npy')[:, :, :Nbins]
     covmat = np.load(Pathload+'covariances/cov_%s_nside%s_fsky%s_scale%s_Nlbin%s_d%ss%sc' % (cov_type, nside, fsky, scale, Nlbin, dusttype_cov, synctype_cov)+kws+kwf+'.npy')[:Ncross*Nbins, :Ncross*Nbins]
 else:
-    data = np.load(Pathload+'/power_spectra/DLcross_nside%s_fsky%s_scale%s_Nlbin%s_lbin%s_d%ss%sc' % (nside, fsky, scale, Nlbin, lbin, dusttype, synctype)+kws+kwf+'.npy')[:, :, :Nbins]
-    covmat = np.load(Pathload+'covariances/cov_%s_nside%s_fsky%s_scale%s_Nlbin%s_lbin%s_d%ss%sc' % (cov_type, nside, fsky, scale, Nlbin, lbin, dusttype_cov, synctype_cov)+kws+kwf+'.npy')[:Ncross*Nbins, :Ncross*Nbins]
+    if r_input == 0:
+        data = np.load(Pathload+'/power_spectra/DLcross_nside%s_fsky%s_scale%s_Nlbin%s_lbin%s_d%ss%sc' % (nside, fsky, scale, Nlbin, lbin, dusttype, synctype)+kws+kwf+'.npy')[:, :, :Nbins]
+        covmat = np.load(Pathload+'covariances/cov_%s_nside%s_fsky%s_scale%s_Nlbin%s_lbin%s_d%ss%sc' % (cov_type, nside, fsky, scale, Nlbin, lbin, dusttype_cov, synctype_cov)+kws+kwf+'.npy')[:Ncross*Nbins, :Ncross*Nbins]
+    else:
+        data = np.load(Pathload+'/power_spectra/DLcross_r%s_nside%s_fsky%s_scale%s_Nlbin%s_lbin%s_d%ss%sc' % (r_input, nside, fsky, scale, Nlbin, lbin, dusttype, synctype)+kws+kwf+'.npy')[:, :, :Nbins]
+        covmat = np.load(Pathload+'covariances/cov_r%s_%s_nside%s_fsky%s_scale%s_Nlbin%s_lbin%s_d%ss%sc' % (r_input, cov_type, nside, fsky, scale, Nlbin, lbin, dusttype_cov, synctype_cov)+kws+kwf+'.npy')[:Ncross*Nbins, :Ncross*Nbins]
 
 if FM_only:
     if lbin is None:
@@ -153,7 +158,7 @@ if global_r:
 else:
     comp = [['A', 'As', 'Asd', 'Aw1b', 'Aw1t', 'w1bw1b', 'w1tw1t', 'w1bw1t', 'Asw1bs', 'w1bsw1bs', 'Asw1b', 'Asw1t', 'Aw1bs', 'w1bw1bs', 'w1tw1bs', 'cmb']
            for i in range(Nbins)]
-    #comp = [['A', 'As', 'Asd', 'cmb', 'Aw1b', 'Aw1t', 'Asw1bs', 'w1bw1b', 'w1tw1t']
+    #comp = [['A', 'As', 'Asd', 'cmb', 'Aw1b', 'Aw1t', 'Asw1bs', 'w1bw1b', 'w1tw1t', 'w1bw1t', 'Asw1b', 'Asw1t']
            #for i in range(Nbins)]
 
 #Dl_lens, Dl_tens = ftl.getDL_cmb(nside=nside, Nlbin=Nlbin, lbin=lbin, cmb_e2e=cmb_e2e)
@@ -174,7 +179,7 @@ else:
     Dl_lens = w.decouple_cell(w.couple_cell([Cl_lens_theory[3]]))[0, :Nbins]
     Dl_tens = w.decouple_cell(w.couple_cell([Cl_tens_theory[3]]))[0, :Nbins]
 
-gauss = an.gauss_like(freq, leff, covmat, comp, betabar, tempbar, betasbar, nu0d, nu0s, Dl_lens=None, Dl_tens=None)
+gauss = an.gauss_like(freq, leff, covmat, comp, betabar, tempbar, betasbar, nu0d, nu0s, Dl_lens=Dl_lens, Dl_tens=Dl_tens)
 if global_r:
     results = gauss.run(data-Dl_lens, n_iter=n_iter, adaptative=adaptative, progressive=progressive, pl_moms=pl_moms, HVTWD=HVTWD, PCA=PCA, Azzoni=Azzoni)
 else:
@@ -402,7 +407,7 @@ else:
 
 print(f'\nGlobal fit:\n'+
       f'r          = {np.round(r_global, 5)} +/- {np.round(sigma_r_global, 5)}\n'+
-      f'bias/sigma = {np.abs(r_global/sigma_r_global)}\n'
+      f'bias/sigma = {np.abs((r_global - r_input)/sigma_r_global)}\n'
      )
 
 if unbin:

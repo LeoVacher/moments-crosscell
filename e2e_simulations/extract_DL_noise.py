@@ -10,18 +10,18 @@ import simu_lib as sim
 # Inputs
 
 nside = 64
-N = 500
+N = 250
 lmax = 3*nside-1
-fsky = '0.5_P_402_10deg_high'
-scale = 10
+fsky = '0.5_P_402_0deg_baseline'
+scale = '5_gauss'
 Nlbin = 10
-lbin = 35
+lbin = None
 masking_strat = '' # Should be '' for Planck mask, 'GWD', 'intersection_<complexity>' or 'union_<complexity>'
 load = False
 path = '/pscratch/sd/s/svinzl/B_modes_project/'
-gaussbeam = True
-FM_only = True
-HM_only = False
+gaussbeam = False
+FM_only = False
+HM_only = True
 kw = ''
 kw_maps = ''
 
@@ -36,11 +36,13 @@ if HM_only:
 Nfreqs = len(beam)
 Ncross = int(Nfreqs*(Nfreqs+1) / 2)
 
-Bls = np.ones((Nfreqs, 3*nside))
 if gaussbeam:
+    Bls = np.zeros((Nfreqs, 3*nside))
     kw += '_gaussbeam'
     for i in range(Nfreqs):
         Bls[i] = hp.gauss_beam(beam[i], lmax=3*nside-1, pol=True).T[2]
+else:
+    Bls = None
 
 if FM_only:
     kw += '_FM'
@@ -123,17 +125,17 @@ else:
 # Compute simulations
 
 for k in trange(k_ini, N):
-    maps_k = np.load(f'{path_maps}{k}.npy')[:, 1:]
+    maps_k = np.load(f'{path_maps}{k}.npy')
     
     # Compute cross-spectra
     if FM_only:
         if field == 'QU':
-            DLnoise[k] = sim.computecross(maps_k, maps_k, maps_k, maps_k, wsp, mask, Nell, b, coupled=False, mode='BB', beams=Bls)
+            DLnoise[k] = sim.computecross(maps_k[:, 1:], maps_k[:, 1:], maps_k[:, 1:], maps_k[:, 1:], wsp, mask, Nell, b, coupled=False, mode='BB', beams=Bls)
 
         elif field == 'B':
             maps_B = np.zeros((Nfreqs, Npix))
             for i in range(Nfreqs):
-                maps_B[i] = hp.alm2map(hp.map2alm([0*maps_k[i, 0], maps_k[i, 0], maps_k[i, 1]])[2], nside)
+                maps_B[i] = hp.alm2map(hp.map2alm([0*maps_k[i, 0], maps_k[i, 1], maps_k[i, 2]])[2], nside)
             z = 0
             for i in range(Nfreqs):
                 for j in range(i, Nfreqs):
@@ -145,7 +147,7 @@ for k in trange(k_ini, N):
         elif field == 'QBUB':
             maps_QBUB = np.zeros((Nfreqs, 2, Npix))
             for i in range(Nfreqs):
-                alm_B = hp.map2alm([0*maps_k[i, 0], maps_k[i, 0], maps_k[i, 1]])[2]
+                alm_B = hp.map2alm([0*maps_k[i, 0], maps_k[i, 1], maps_k[i, 2]])[2]
                 maps_QBUB[i] = hp.alm2map([alm_B, 0*alm_B, alm_B], nside)[1:]
             z = 0
             for i in range(Nfreqs):
@@ -156,11 +158,11 @@ for k in trange(k_ini, N):
                     z += 1
 
     elif HM_only:
-        maps_k = np.concatenate(maps[k, 1:])
-        DLnoise[k] = sim.computecross(maps_k, maps_k, maps_k, maps_k, wsp, mask, Nell, b, coupled=False, mode='BB', beams=Bls)
+        maps_k = np.concatenate(maps_k[1:])
+        DLnoise[k] = sim.computecross(maps_k[:, 1:], maps_k[:, 1:], maps_k[:, 1:], maps_k[:, 1:], wsp, mask, Nell, b, coupled=False, mode='BB', beams=Bls)
 
     else:
-        DLnoise[k] = sim.computecross(maps_k[0], maps_k[0], maps_k[hm1], maps_k[hm2], wsp, mask, Nell, b, coupled=False, mode='BB', beams=Bls)
+        DLnoise[k] = sim.computecross(maps_k[0, :, 1:], maps_k[0, :, 1:], maps_k[hm1, :, 1:], maps_k[hm2, :, 1:], wsp, mask, Nell, b, coupled=False, mode='BB', beams=Bls)
 
     # Save
     if lbin is None:

@@ -482,15 +482,21 @@ def cov_NaMaster(mask, Cls_cmb, Cls_fg, Nls, w, corfg=True, auto=False, output='
     Nfreqs = int((np.sqrt(1 + 8*Ncross) - 1) / 2)
     Nbins = w[0].wsp.bin.n_bands
     doublets = band_doublet(Nfreqs)
-    
+
     f0 = nmt.NmtField(mask, None, spin=0)
-    cw0 = nmt.NmtCovarianceWorkspace()
-    cw0.compute_coupling_coefficients(f0, f0)
+    if hasattr(nmt.NmtCovarianceWorkspace, 'from_fields'):
+        cw0 = nmt.NmtCovarianceWorkspace.from_fields(f0, f0)
+    else:
+        cw0 = nmt.NmtCovarianceWorkspace()
+        cw0.compute_coupling_coefficients(f0, f0)
     lmax = cw0.wsp.lmax
     
     f2 = nmt.NmtField(mask, None, spin=2)
-    cw2 = nmt.NmtCovarianceWorkspace()
-    cw2.compute_coupling_coefficients(f2, f2)
+    if hasattr(nmt.NmtCovarianceWorkspace, 'from_fields'):
+        cw2 = nmt.NmtCovarianceWorkspace.from_fields(f2, f2)
+    else:
+        cw2 = nmt.NmtCovarianceWorkspace()
+        cw2.compute_coupling_coefficients(f2, f2)
     
     covmat = np.zeros((3, Nbins*Ncross, Nbins*Ncross))
     
@@ -660,11 +666,20 @@ def cov_NaMaster(mask, Cls_cmb, Cls_fg, Nls, w, corfg=True, auto=False, output='
             Cl2_a2b2 = [EE_a2b2, np.zeros(lmax+1), np.zeros(lmax+1), BB_a2b2]
             
             if output in ['TT', 'all']:
-                covT = nmt.gaussian_covariance(cw0, 0, 0, 0, 0, Cl0_a1b1, Cl0_a1b2, Cl0_a2b1, Cl0_a2b2, w[0]).reshape([Nbins, 1, Nbins, 1])
+                if hasattr(cw0, 'gaussian_covariance'):
+                    covT = cw0.gaussian_covariance(Cl0_a1b1, Cl0_a1b2, Cl0_a2b1, Cl0_a2b2, w[0]).reshape([Nbins, 1, Nbins, 1])
+                else:
+                    covT = nmt.gaussian_covariance(cw0, 0, 0, 0, 0, Cl0_a1b1, Cl0_a1b2, Cl0_a2b1, Cl0_a2b2, w[0]).reshape([Nbins, 1, Nbins, 1])
             if output in ['EE', 'all']:
-                covE = nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[1]).reshape([Nbins, 4, Nbins, 4])
+                if hasattr(cw2, 'gaussian_covariance'):
+                    covE = cw2.gaussian_covariance(Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[1]).reshape([Nbins, 4, Nbins, 4])
+                else:
+                    covE = nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[1]).reshape([Nbins, 4, Nbins, 4])
             if output in ['BB', 'all']:
-                covB = nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[2]).reshape([Nbins, 4, Nbins, 4])
+                if hasattr(cw2, 'gaussian_covariance'):
+                    covB = cw2.gaussian_covariance(Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[2]).reshape([Nbins, 4, Nbins, 4])
+                else:
+                    covB = nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[2]).reshape([Nbins, 4, Nbins, 4])
             
             if corfg:
                 TT_a1b1 = Cls_fg[0][crossAC]
@@ -693,11 +708,20 @@ def cov_NaMaster(mask, Cls_cmb, Cls_fg, Nls, w, corfg=True, auto=False, output='
                 Cl2_a2b2 = [EE_a2b2, np.zeros(lmax+1), np.zeros(lmax+1), BB_a2b2]
                 
                 if output in ['TT', 'all']:
-                    covT -= nmt.gaussian_covariance(cw0, 0, 0, 0, 0, Cl0_a1b1, Cl0_a1b2, Cl0_a2b1, Cl0_a2b2, w[0]).reshape([Nbins, 1, Nbins, 1])
+                    if hasattr(cw0, 'gaussian_covariance'):
+                        covT -= cw0.gaussian_covariance(Cl0_a1b1, Cl0_a1b2, Cl0_a2b1, Cl0_a2b2, w[0]).reshape([Nbins, 1, Nbins, 1])
+                    else:
+                        covT -= nmt.gaussian_covariance(cw0, 0, 0, 0, 0, Cl0_a1b1, Cl0_a1b2, Cl0_a2b1, Cl0_a2b2, w[0]).reshape([Nbins, 1, Nbins, 1])
                 if output in ['EE', 'all']:
-                    covE -= nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[1]).reshape([Nbins, 4, Nbins, 4])
+                    if hasattr(cw2, 'gaussian_covariance'):
+                        covE -= cw2.gaussian_covariance(Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[1]).reshape([Nbins, 4, Nbins, 4])
+                    else:
+                        covE -= nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[1]).reshape([Nbins, 4, Nbins, 4])
                 if output in ['BB', 'all']:
-                    covB -= nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[2]).reshape([Nbins, 4, Nbins, 4])
+                    if hasattr(cw2, 'gaussian_covariance'):
+                        covB -= cw2.gaussian_covariance(Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[2]).reshape([Nbins, 4, Nbins, 4])
+                    else:
+                        covB -= nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[2]).reshape([Nbins, 4, Nbins, 4])
             
             for i in range(Nbins):
                 for j in range(Nbins):
@@ -772,13 +796,19 @@ def cov_NaMaster_signal(mask, Cls, w, corfg=True, output='all', progress=False):
     doublets = band_doublet(Nfreqs)
     
     f0 = nmt.NmtField(mask, None, spin=0)
-    cw0 = nmt.NmtCovarianceWorkspace()
-    cw0.compute_coupling_coefficients(f0, f0)
+    if hasattr(nmt.NmtCovarianceWorkspace, 'from_fields'):
+        cw0 = nmt.NmtCovarianceWorkspace.from_fields(f0, f0)
+    else:
+        cw0 = nmt.NmtCovarianceWorkspace()
+        cw0.compute_coupling_coefficients(f0, f0)
     lmax = cw0.wsp.lmax
     
     f2 = nmt.NmtField(mask, None, spin=2)
-    cw2 = nmt.NmtCovarianceWorkspace()
-    cw2.compute_coupling_coefficients(f2, f2)
+    if hasattr(nmt.NmtCovarianceWorkspace, 'from_fields'):
+        cw2 = nmt.NmtCovarianceWorkspace.from_fields(f2, f2)
+    else:
+        cw2 = nmt.NmtCovarianceWorkspace()
+        cw2.compute_coupling_coefficients(f2, f2)
     
     covmat = np.zeros((3, Nbins*Ncross, Nbins*Ncross))
     
@@ -821,11 +851,20 @@ def cov_NaMaster_signal(mask, Cls, w, corfg=True, output='all', progress=False):
             Cl2_a2b2 = [EE_a2b2, np.zeros(lmax+1), np.zeros(lmax+1), BB_a2b2]
             
             if output in ['TT', 'all']:
-                covT = nmt.gaussian_covariance(cw0, 0, 0, 0, 0, Cl0_a1b1, Cl0_a1b2, Cl0_a2b1, Cl0_a2b2, w[0]).reshape([Nbins, 1, Nbins, 1])
+                if hasattr(cw0, 'gaussian_covariance'):
+                    covT = cw0.gaussian_covariance(Cl0_a1b1, Cl0_a1b2, Cl0_a2b1, Cl0_a2b2, w[0]).reshape([Nbins, 1, Nbins, 1])
+                else:
+                    covT = nmt.gaussian_covariance(cw0, 0, 0, 0, 0, Cl0_a1b1, Cl0_a1b2, Cl0_a2b1, Cl0_a2b2, w[0]).reshape([Nbins, 1, Nbins, 1])
             if output in ['EE', 'all']:
-                covE = nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[1]).reshape([Nbins, 4, Nbins, 4])
+                if hasattr(cw2, 'gaussian_covariance'):
+                    covE = cw2.gaussian_covariance(Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[1]).reshape([Nbins, 4, Nbins, 4])
+                else:
+                    covE = nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[1]).reshape([Nbins, 4, Nbins, 4])
             if output in ['BB', 'all']:
-                covB = nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[2]).reshape([Nbins, 4, Nbins, 4])
+                if hasattr(cw2, 'gaussian_covariance'):
+                    covB = cw2.gaussian_covariance(Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[2]).reshape([Nbins, 4, Nbins, 4])
+                else:
+                    covB = nmt.gaussian_covariance(cw2, 2, 2, 2, 2, Cl2_a1b1, Cl2_a1b2, Cl2_a2b1, Cl2_a2b2, w[2]).reshape([Nbins, 4, Nbins, 4])
             
             for i in range(Nbins):
                 for j in range(Nbins):

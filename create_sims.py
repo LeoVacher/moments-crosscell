@@ -18,23 +18,24 @@ from tqdm import tqdm
 r = 0 # input tensor-to-scalar ratio in the simulation
 nside = 64 #HEALPix nside
 Npix = hp.nside2npix(nside) #number of pixels
-N = 250  #number of sims
+N = 500  #number of sims
 lmax = nside*3-1 #maximum multipole
-scale = 10 #apodization scale in degrees
-Nlbin = 10 #binning scheme of the Cls
-fsky = 0.7 #fraction of sky for the raw mask
-dusttype = 0 #Pysm dust model
-synctype = 0 #Pysm syncrotron model
+scale = '5_gauss' #apodization scale in degrees
+Nlbin = 10 # Binning scheme of the Cls
+lbin = 35 # If not None, bin only multipoles > lbin
+fsky = '0.5_P_402_0deg_medium' #fraction of sky for the raw mask
+dusttype = 10 #Pysm dust model
+synctype = 5 #Pysm syncrotron model
 kws = '' #keyword for the simulation
-load=True #load previous sims 
+load=False #load previous sims 
 masking_strat='' #keywords for choice of mask. If '', use Planck mask 
 gaussbeam = True #smooth with gaussian beam?
 bandpass = True #integrate on bandpass assuming top-hat functions
-e2e_noise = True #whether to use already computed noise simulations
+e2e_noise = False #whether to use already computed noise simulations
 Ngrid = 50 #number of points on bandpass grid
 path = '/pscratch/sd/s/svinzl/B_modes_project/' #path for saving sims. Use './' for local and '/pscratch/sd/s/svinzl/B_modes_project/' for shared directory
 FM_only = False # If True, use full mission maps for auto-spectra. Otherwise use half missions
-HM_only = True # If True, use only half mission maps (all combinations between HM1 and HM2)
+HM_only = False # If True, use only half mission maps (all combinations between HM1 and HM2)
 
 if masking_strat=='GWD': #masking strategy From Gilles Weyman Depres (test)
     kws = kws + '_maskGWD'
@@ -58,7 +59,17 @@ if HM_only:
     N_freqs_eff = N_freqs * 2
     Ncross = int(N_freqs_eff*(N_freqs_eff+1)/2)
 sigpix = sens_P/hp.nside2resol(nside, arcmin=True)
-b = nmt.NmtBin.from_lmax_linear(lmax=lmax,nlb=Nlbin,is_Dell=True)
+
+if lbin is None:
+    b = nmt.NmtBin.from_lmax_linear(lmax=lmax, nlb=Nlbin, is_Dell=True) # Binning scheme for the cross-spectra
+else:
+    ell_ini = np.concatenate((np.arange(2, lbin), np.arange(lbin, lmax+1, Nlbin)))
+    ell_end = np.concatenate((np.arange(2, lbin)+1, np.arange(lbin, lmax+1, Nlbin)+Nlbin))
+    ell_end = ell_end[ell_end <= lmax+1]
+    ell_ini = ell_ini[:len(ell_end)]
+    b = nmt.NmtBin.from_edges(ell_ini, ell_end, is_Dell=True)
+    b.lmax = lmax
+
 leff = b.get_effective_ells()
 Nell = len(leff)
 
@@ -96,9 +107,12 @@ mapfg = sim.get_fg_QU(freq, nside, dusttype=dusttype, synctype=synctype)
 
 # call cmb
 
-#CLcmb_or = hp.read_cl(path+'power_spectra/Cls_Planck2018_r0.fits') #TT EE BB TE
-CLcmb_or = hp.read_cl(path+'power_spectra/Cls_LiteBIRD_e2e_r0.fits') #TT EE BB TE
+CLcmb_or = hp.read_cl(path+'power_spectra/Cls_Planck2018_r0.fits') #TT EE BB TE
+#CLcmb_or = hp.read_cl(path+'power_spectra/Cls_LiteBIRD_e2e_r0.fits') #TT EE BB TE
 
+if r != 0:
+    CLtens = hp.read_cl(path+'power_spectra/Cls_Planck2018_tensor_r1.fits')
+    CLcmb_or[2] += r * CLtens[2]
 
 #mask
 
@@ -150,7 +164,10 @@ if load == True:
         if masking_strat in ['intersection', 'union']:
             CLcross = np.load(path+'power_spectra/DLcross_nside%s_%s_scale%s_Nlbin%s_d%ss%sc%s.npy'%(nside,masking_strat,scale,Nlbin,dusttype,synctype,kws))
         else:
-            CLcross = np.load(path+'power_spectra/DLcross_nside%s_fsky%s_scale%s_Nlbin%s_d%ss%sc%s.npy'%(nside,fsky,scale,Nlbin,dusttype,synctype,kws))  
+            if r == 0:
+                CLcross = np.load(path+'power_spectra/DLcross_nside%s_fsky%s_scale%s_Nlbin%s_d%ss%sc%s.npy'%(nside,fsky,scale,Nlbin,dusttype,synctype,kws))
+            else:
+                CLcross = np.load(path+'power_spectra/DLcross_r%s_nside%s_fsky%s_scale%s_Nlbin%s_d%ss%sc%s.npy'%(r,nside,fsky,scale,Nlbin,dusttype,synctype,kws))
     kini=np.argwhere(CLcross == 0)[0,0]
     if kini ==N:
         print("All sims already computed and saved")
@@ -175,7 +192,7 @@ for k in tqdm(range(kini,N)):
                 noisemaps[p,i,0] =np.random.normal(0,sigpix[i],size=Npix) #Q
                 noisemaps[p,i,1] =np.random.normal(0,sigpix[i],size=Npix) #U
 
-                noisemaps[1:] *= np.sqrt(2)
+        noisemaps[1:] *= np.sqrt(2)
     
     mapcmb0 = hp.synfast(CLcmb_or,nside,pixwin=False,new=True)
     mapcmb = np.array([mapcmb0 for i in range(N_freqs)])

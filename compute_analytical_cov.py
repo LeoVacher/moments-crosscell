@@ -20,15 +20,15 @@ import simu_lib as sim
 import fitlib as fit
 import covlib as cvl
 
-r=0.
+r=0.005
 nside = 64
 lmax = nside*3-1
-scale = 10
+scale = '5_gauss'
 Nlbin = 10
 lbin = 35
-fsky = '0.5_P_402_10deg_high'
-dusttype = 12
-synctype = 7
+fsky = '0.5_P_402_0deg_baseline'
+dusttype = 0
+synctype = 0
 kw=''
 use_nmt=True
 mode_cov='BB'
@@ -37,9 +37,9 @@ gaussbeam = True
 bandpass = True
 Ngrid = 50
 path = '/pscratch/sd/s/svinzl/B_modes_project/' # Path for saving covariance matrix
-cl_noise = './e2e_simulations/' # Path to noise power spectra. Use 'white' for a Gaussian white noise model
-cmb_e2e = True # If True, use CMB lensing power spectrum from litebird end-to-end simulations
-FM_only = True # If True, compute the covariance matrix considering auto-spectra of full mission maps, otherwise use cross-spectra of half missions
+cl_noise = 'white' # Path to noise power spectra. Use 'white' for a Gaussian white noise model
+cmb_e2e = False # If True, use CMB lensing power spectrum from litebird end-to-end simulations
+FM_only = False # If True, compute the covariance matrix considering auto-spectra of full mission maps, otherwise use cross-spectra of half missions
 HM_only = False # If True, use all combinations of half mission maps (auto- and cross-spectra)
 kw_fg = ''
 kw_noise = ''
@@ -116,7 +116,8 @@ if bandpass:
 
 if FM_only:
     auto = True
-    kw_fg += '_FM'
+    #kw_fg += '_FM'
+    kw_fg += '_HM1' ###
     kw_noise += '_FM'
 elif HM_only:
     auto = True
@@ -208,7 +209,8 @@ if cl_noise == 'white':
         
 else:
     if masking_strat == '':
-        Cl_noise = np.load(cl_noise+'CL_noise_fsky%s_nside%s_aposcale%s%s.npy' % (fsky, nside, scale, kw_noise))[:, :, 1:, 2:3*nside]#2*nside]
+        #Cl_noise = np.load(cl_noise+'CL_noise_fsky%s_nside%s_aposcale%s%s.npy' % (fsky, nside, scale, kw_noise))[:, :, 1:, 2:3*nside]#2*nside]
+        Cl_noise = np.load(cl_noise+'CL_noise_fsky%s_nside%s_aposcale%s%s.npy' % (fsky, nside, scale, ''))[:, :, 1:, 2:3*nside] ###
     elif masking_strat == 'GWD':
         Cl_noise = np.load(cl_noise+'CL_noise_GWD_fsky%s_nside%s_aposcale%s%s.npy' % (fsky, nside, scale, kw_noise))[:, :, 1:, 2:3*nside]#2*nside]
     else:
@@ -248,12 +250,19 @@ for i in range(N_freqs):
 if HM_only:
     Nls_EE *= 2
     Nls_BB *= 2
+Nls_EE *= 2 ###
+Nls_BB *= 2 ###
 
 #get cmb spectra
 if cmb_e2e == False:
     CLcmb_or = hp.read_cl(path+'power_spectra/Cls_Planck2018_r0.fits') #TT EE BB TE
 else:
     CLcmb_or = hp.read_cl(path+'power_spectra/Cls_LiteBIRD_e2e_r0.fits') #TT EE BB
+    
+if r != 0:
+    CLtens = hp.read_cl(path+'power_spectra/Cls_Planck2018_tensor_r1.fits')
+    CLcmb_or[2] += r * CLtens[2]
+
 CL_lens_EE = CLcmb_or[1,:nside*3]
 CL_lens_BB = CLcmb_or[2,:nside*3]
 
@@ -323,7 +332,10 @@ if use_nmt==True:
                 np.save(path+'covariances/cov_Nmt-fg_nside%s_fsky%s_scale%s_Nlbin%s_d%ss%sc'%(nside,fsky,scale,Nlbin,dusttype,synctype)+kw+'.npy',cov_an)
                 #np.save(path+'covariances/cov_Nmt+fg_nside%s_fsky%s_scale%s_Nlbin%s_d%ss%sc'%(nside,fsky,scale,Nlbin,dusttype,synctype)+kw+'.npy',cov_anfg)
             else:
-                np.save(path+'covariances/cov_Nmt-fg_nside%s_fsky%s_scale%s_Nlbin%s_lbin%s_d%ss%sc'%(nside,fsky,scale,Nlbin,lbin,dusttype,synctype)+kw+'.npy',cov_an)
+                if r == 0:
+                    np.save(path+'covariances/cov_Nmt-fg_nside%s_fsky%s_scale%s_Nlbin%s_lbin%s_d%ss%sc'%(nside,fsky,scale,Nlbin,lbin,dusttype,synctype)+kw+'.npy',cov_an)
+                else:
+                    np.save(path+'covariances/cov_r%s_Nmt-fg_nside%s_fsky%s_scale%s_Nlbin%s_lbin%s_d%ss%sc'%(r,nside,fsky,scale,Nlbin,lbin,dusttype,synctype)+kw+'.npy',cov_an)
                 #np.save(path+'covariances/cov_Nmt+fg_nside%s_fsky%s_scale%s_Nlbin%s_lbin%s_d%ss%sc'%(nside,fsky,scale,Nlbin,lbin,dusttype,synctype)+kw+'.npy',cov_anfg)
     else:
         if lbin is None:
